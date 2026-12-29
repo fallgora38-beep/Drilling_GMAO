@@ -1,6 +1,6 @@
-// Service Worker - GMAO Drilling (fichier unique) - v29 (VERSION 10.2)
+// Service Worker - GMAO Drilling (fichier unique) - v30 (VERSION 10.3)
 // Objectif : l app s ouvre et genere ses PDF sans aucun reseau.
-var CACHE_NAME = "gmao-solo-v29";
+var CACHE_NAME = "gmao-solo-v30";
 
 // Indispensables : sans eux l app ne s ouvre pas hors-ligne
 var CORE = [

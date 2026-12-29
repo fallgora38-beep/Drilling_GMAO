@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GMAO DRILLING - FICHIER UNIQUE - VERSION 10.2 (suivi downtime + huiles + correcteur anglais + QR + reglages + termes foreuse + liste equipe) -->
+<!-- GMAO DRILLING - FICHIER UNIQUE - VERSION 10.3 (feuille huile passee jour/nuit + suivi downtime + huiles + correcteur anglais + QR + reglages + termes foreuse + liste equipe) -->
 <html lang="en" translate="no" class="notranslate" data-mode="light">
 <head>
 <meta charset="UTF-8">
@@ -363,7 +363,7 @@ setTimeout(function(){ if(!window.__gmaoReady){ var e=document.getElementById("b
     <div class="card">
       <div class="card-head"><div class="card-title">Feuille du jour</div></div>
       <div class="card-body">
-        <div class="oil-hint">Recopie la feuille papier : la partie Jour et la partie Nuit. Si un shift n a pas mis d huile, laisse sa partie vide.</div>
+        <div class="oil-hint">Recopie la feuille papier : la partie Jour et la partie Nuit. Si un shift n a pas mis d huile, laisse sa partie vide.<br><b>Une seule feuille pour Jour et Nuit :</b> le ST de jour remplit sa partie, touche Generer puis <b>Passer la feuille</b>. Le ST de nuit la recoit deja remplie, complete la partie Nuit et la passe au Leading Hand.</div>
         <div class="field"><label>Date</label><input type="date" id="oil-date"></div>
       </div>
     </div>
@@ -395,6 +395,7 @@ setTimeout(function(){ if(!window.__gmaoReady){ var e=document.getElementById("b
       <div class="wa-box">
         <div class="wa-box-t">Partager le document</div>
         <button class="btn btn-wa" onclick="shareImage('o','Oil_Report')" style="background:#0b5e8a;">Partager en image nette (WhatsApp)</button>
+        <button class="btn btn-green" onclick="ghOpen()">&#10145;&#65039; Passer la feuille</button>
         <button class="btn btn-wa" onclick="sharePDF('o','Oil_Report')">Partager PDF (WhatsApp)</button>
         <button class="btn btn-ghost qrs-only" style="display:none;" onclick="qrsSendType('Oil')">&#128241; Envoyer avec mon telephone (QR code)</button>
         <button class="btn btn-amber" onclick="openPDF('o','Oil_Report')">Ouvrir le PDF</button>
@@ -5795,6 +5796,7 @@ function isUnlocked(){ try{ return localStorage.getItem(GMAO_KEY)==="1"; }catch(
 function showApp(){
   var l=document.getElementById("lockscreen"); if(l) l.style.display="none";
   var a=document.getElementById("app-wrap"); if(a) a.style.display="block";
+  try{ ghApplyPending(); }catch(e){}
 }
 function tryUnlock(){
   var inp=document.getElementById("lk-input");
@@ -5823,7 +5825,7 @@ function initLock(){
 var RIGS = ["Machine 1","Machine 2","Machine 3","Machine 4","Machine 5","Machine 6","Machine 7","Machine 8","Machine 9","Machine 10","Machine 11","Machine 12","Machine 13","Machine 14"];
 var OIL_RIGS = ["Machine 1","Machine 2","Machine 3","Machine 4","Machine 5","Machine 6","Machine 7","Machine 8","Machine 9","Machine 10","Machine 11","Machine 12","Machine 13","Machine 14","Machine 15"];
 var OIL_FLUIDS = ["15w40","T 320","Om 46-220","Oil 68","Coolant","COR 54 68","Om-54 320"];
-var OIL_COMP = ["Eng","Comp","G/Box","Hyd/T","W/H TD","F/FD","R/Bead","Coolant","Rockol"];
+var OIL_COMP = ["Eng","Comp","G/Box","Hyd/T","W/H TD","F/FD","R/Bead","Coolant comp","Rockol"]; // "Coolant comp" : sinon la colonne composant prenait la valeur des litres Coolant (compte double)
 // noms affiches (feuille papier) - les cles enregistrees ne changent pas
 var OIL_FLUID_LBL = ["15w40","T.320","Om S4-220","Oil 68","Coolant","COR S4 68","Om-S4 320"];
 var OIL_COMP_LBL = ["Eng.","Comp","G/Box","Hyd/T","RH FD","LF FD","R/head","Coolant","Rocko"];
@@ -8065,6 +8067,147 @@ function editPanne(ref){
   saveDB(); renderHist(); toast("Panne modifiee");
 }
 
+
+/* =================== PASSER LA FEUILLE HUILE (Jour -&gt; Nuit -&gt; Leading Hand) =================== */
+// Le ST de jour passe sa feuille au ST de nuit (lien WhatsApp ou QR code sans reseau).
+// Le ST de nuit la retrouve dans l onglet Huile, complete la partie Nuit et la passe au Leading Hand.
+// Le Leading Hand la recoit complete (Jour + Nuit) et l envoie en image nette dans le groupe.
+// Rien n est stocke en ligne : la feuille voyage dans le lien lui-meme (apres le #, jamais envoye au site).
+var GH_PREFIX="#gh1=", GH_MAX=1000, GH_PEND="gmao_gh_pending", GH_PARTS="gmao_gh_parts";
+var GH={urls:[], idx:0, info:""};
+function ghPartFromForm(P){
+  var rows=getOil(P); if(!rows.length) return null;
+  var ow=gEl("oil-op-wrap-"+P), sw=gEl("oil-sup-wrap-"+P);
+  return {st:gv("oil-st-"+P)||"", op:(ow&amp;&amp;ow.getAttribute("data-name"))||"", sup:(sw&amp;&amp;sw.getAttribute("data-name"))||"", comment:gv("oil-comment-"+P)||"", rows:rows};
+}
+function ghCollect(){
+  var date=gv("oil-date");
+  if(!OIL_SHEET.id||OIL_SHEET.date!==date) OIL_SHEET={id:oilNewId(),date:date};
+  return {v:1, date:date, sheet:OIL_SHEET.id, parts:{D:ghPartFromForm("D"), N:ghPartFromForm("N")}};
+}
+function ghWho(p){ if(!p) return ""; var s=[]; if(p.st) s.push(p.st); if(p.op) s.push(p.op); s.push(p.rows.length+" machine"+(p.rows.length&gt;1?"s":"")); return s.join(" - "); }
+function ghBuild(obj){
+  return qrsDeflate(JSON.stringify(obj)).then(function(res){
+    var data=(res.z?"z":"j")+qrsB64(res.u), base=location.origin+location.pathname;
+    var id=Math.random().toString(36).slice(2,8), one=base+GH_PREFIX+id+".1.1."+data;
+    var n=Math.max(1,Math.ceil(data.length/GH_MAX)), qr=[];
+    for(var i=0;i&lt;n;i++) qr.push(base+GH_PREFIX+id+"."+(i+1)+"."+n+"."+data.slice(i*GH_MAX,(i+1)*GH_MAX));
+    return {link:one, qr:qr};
+  });
+}
+// Bouton "Passer la feuille"
+function ghOpen(){
+  if(!checkOil()) return;
+  var obj=ghCollect();
+  if(!obj.parts.D&amp;&amp;!obj.parts.N){ toast("Remplis la partie Jour ou la partie Nuit"); return; }
+  var both=!!(obj.parts.D&amp;&amp;obj.parts.N);
+  GH.info="Feuille Huile du "+fmtDate(obj.date)+(both?" - Jour + Nuit":(obj.parts.D?" - partie Jour remplie":" - partie Nuit remplie"));
+  // la feuille est aussi gardee sur ce telephone
+  try{ genOil(); }catch(e){}
+  ghBuild(obj).then(function(r){ GH.link=r.link; GH.urls=r.qr; GH.idx=0; GH.both=both; ghRender(); },function(err){ toast("Erreur : "+(err&amp;&amp;err.message||err)); });
+}
+function ghMsg(){ return GH.info+(GH.both?". Touche le lien, verifie et envoie dans le groupe :":". Touche le lien pour completer ta partie :")+"\n"+GH.link; }
+function ghRender(){
+  var h="&lt;div class='gm-head'&gt;&lt;b&gt;&amp;#10145;&amp;#65039; Passer la feuille&lt;/b&gt;&lt;button type='button' class='gm-x' aria-label='Fermer' onclick='qrsClose()'&gt;&amp;#10005;&lt;/button&gt;&lt;/div&gt;";
+  h+="&lt;div class='gm-note' style='margin-top:0;'&gt;&lt;b&gt;"+escP(GH.info)+"&lt;/b&gt;&lt;br&gt;&lt;span&gt;"+(GH.both?"A passer au Leading Hand ou au superviseur.":"A passer au ST de l autre shift.")+"&lt;/span&gt;&lt;/div&gt;";
+  h+="&lt;button type='button' class='btn btn-wa' onclick='ghShareLink()'&gt;Envoyer par WhatsApp&lt;/button&gt;";
+  h+="&lt;button type='button' class='btn btn-ghost' onclick='ghShowQR()'&gt;&amp;#128247; Montrer le QR code (sans reseau)&lt;/button&gt;";
+  h+="&lt;div class='gm-steps' style='margin-top:10px;'&gt;L autre personne touche le lien (ou scanne le QR avec l appareil photo) : la feuille s ouvre dans son onglet Huile, deja remplie.&lt;/div&gt;";
+  qrsModal(h);
+}
+function ghShareLink(){
+  var txt=ghMsg();
+  if(navigator.share){
+    navigator.share({text:txt}).catch(function(e){ if(e&amp;&amp;e.name==="AbortError") return; ghWaLink(txt); });
+  } else ghWaLink(txt);
+}
+function ghWaLink(txt){ try{ window.location.href="https://wa.me/?text="+encodeURIComponent(txt); }catch(e){ toast("WhatsApp introuvable"); } }
+function ghShowQR(){
+  if(typeof qrcode==="undefined"){ toast("QR code indisponible"); return; }
+  var n=GH.urls.length, i=GH.idx, h="";
+  try{ var tt=gEl("toast"); if(tt) tt.classList.remove("show"); }catch(e){}
+  h+="&lt;div class='qrs-wrap'&gt;&lt;div class='qrs-side'&gt;";
+  h+="&lt;div class='gm-head'&gt;&lt;b&gt;&amp;#128247; QR code de la feuille&lt;/b&gt;&lt;button type='button' class='gm-x' aria-label='Fermer' onclick='qrsClose()'&gt;&amp;#10005;&lt;/button&gt;&lt;/div&gt;";
+  h+="&lt;div class='gm-steps'&gt;&lt;b&gt;1.&lt;/b&gt; L autre ouvre l appareil photo de son telephone&lt;br&gt;&lt;b&gt;2.&lt;/b&gt; Il vise le code&lt;br&gt;&lt;b&gt;3.&lt;/b&gt; Il touche le lien : la feuille s ouvre dans son onglet Huile.&lt;/div&gt;";
+  if(n&gt;1) h+="&lt;div class='gm-part'&gt;QR "+(i+1)+" sur "+n+" : scanne-les tous avec le meme telephone.&lt;/div&gt;";
+  if(n&gt;1) h+="&lt;div class='gm-row'&gt;&lt;button type='button' class='btn btn-ghost btn-sm' onclick='ghGo(-1)' "+(i===0?"disabled":"")+"&gt;&amp;#8249; Precedent&lt;/button&gt;&lt;button type='button' class='btn btn-green btn-sm' onclick='ghGo(1)' "+(i===n-1?"disabled":"")+"&gt;Suivant &amp;#8250;&lt;/button&gt;&lt;/div&gt;";
+  h+="&lt;div class='gm-note'&gt;"+escP(GH.info)+"&lt;br&gt;&lt;span&gt;Rien ne passe par internet : la feuille est dans le code.&lt;/span&gt;&lt;/div&gt;";
+  h+="&lt;/div&gt;&lt;div class='qrs-main'&gt;&lt;div class='qrs-code'&gt;"+qrsSvg(GH.urls[i])+"&lt;/div&gt;&lt;/div&gt;&lt;/div&gt;";
+  var m=qrsModal(h,false,true); qrsFit(m);
+}
+function ghGo(d){ GH.idx=Math.max(0,Math.min(GH.urls.length-1,GH.idx+d)); ghShowQR(); }
+// ---------- reception ----------
+function ghCheckHash(){
+  var h=location.hash||""; if(h.indexOf(GH_PREFIX)!==0) return false;
+  try{ history.replaceState(null,"",location.pathname+location.search); }catch(e){}
+  var p=h.slice(GH_PREFIX.length).split(".");
+  if(p.length&lt;4){ toast("Lien de feuille incomplet"); return true; }
+  var id=p[0], i=parseInt(p[1],10), n=parseInt(p[2],10), chunk=p.slice(3).join(".");
+  if(!(i&gt;=1&amp;&amp;n&gt;=1&amp;&amp;i&lt;=n&amp;&amp;n&lt;=20)){ toast("Lien de feuille illisible"); return true; }
+  var st={}; try{ st=JSON.parse(localStorage.getItem(GH_PARTS)||"{}")||{}; }catch(e){ st={}; }
+  var now=Date.now(); for(var k in st){ if(now-(st[k].ts||0)&gt;3600000) delete st[k]; }
+  var cur=st[id]||(st[id]={n:n,parts:{},ts:now}); cur.parts[i]=chunk; cur.ts=now;
+  var got=Object.keys(cur.parts).length;
+  if(got&lt;n){
+    try{ localStorage.setItem(GH_PARTS,JSON.stringify(st)); }catch(e){}
+    var miss=[]; for(var q=1;q&lt;=n;q++) if(!cur.parts[q]) miss.push(q);
+    qrsModal("&lt;div class='gm-head'&gt;&lt;b&gt;&amp;#128229; QR "+i+" sur "+n+" recu&lt;/b&gt;&lt;button type='button' class='gm-x' aria-label='Fermer' onclick='qrsClose()'&gt;&amp;#10005;&lt;/button&gt;&lt;/div&gt;&lt;div class='gm-steps'&gt;Scanne maintenant le &lt;b&gt;QR "+miss.join(", ")+"&lt;/b&gt;.&lt;/div&gt;");
+    return true;
+  }
+  var data=""; for(var r=1;r&lt;=n;r++) data+=cur.parts[r];
+  delete st[id]; try{ localStorage.setItem(GH_PARTS,JSON.stringify(st)); }catch(e){}
+  try{ qrsClose(); }catch(e){}
+  try{ localStorage.setItem(GH_PEND,data); }catch(e){}
+  if(isUnlocked()) ghApplyPending();
+  else toast("Feuille Huile recue : entre le code pour l ouvrir");
+  return true;
+}
+function ghApplyPending(){
+  var data=null; try{ data=localStorage.getItem(GH_PEND); }catch(e){}
+  if(!data) return;
+  try{ localStorage.removeItem(GH_PEND); }catch(e){}
+  qrsInflate(data.charAt(0)==="z",qrsUnB64(data.slice(1))).then(function(txt){
+    var o=JSON.parse(txt); if(!o||!o.parts||!o.date) throw new Error("vide");
+    ghLoad(o);
+  }).catch(function(){ toast("La feuille n a pas pu etre lue. Redemande le lien ou le QR code."); });
+}
+function ghLoad(o){
+  nav("oil");
+  if(!oilFormEmpty()&amp;&amp;OIL_SHEET.id!==o.sheet){
+    if(!confirm("Une autre feuille Huile est en cours sur ce telephone. La remplacer par la feuille recue ("+fmtDate(o.date)+") ?")) return;
+  }
+  sv("oil-date",o.date); try{ AUTO_DATE["oil-date"]=null; RESTORED_DATES["oil-date"]=true; }catch(e){}
+  for(var q=0;q&lt;OIL_PARTS.length;q++){
+    var P=OIL_PARTS[q][0], x=o.parts[P];
+    oilFillPart(P, x?{meta:{st:x.st,op:x.op,sup:x.sup,comment:x.comment},rows:x.rows||[]}:null);
+  }
+  OIL_SHEET={id:o.sheet||oilNewId(),date:o.date};
+  try{ saveDraft(); }catch(e){}
+  var D=o.parts.D, N=o.parts.N, both=!!(D&amp;&amp;N);
+  var h="&lt;b&gt;&amp;#128229; Feuille du "+escP(fmtDate(o.date))+" recue&lt;/b&gt;&lt;br&gt;";
+  if(D) h+="Jour : "+escP(ghWho(D))+"&lt;br&gt;";
+  if(N) h+="Nuit : "+escP(ghWho(N))+"&lt;br&gt;";
+  h+=both?"&lt;span&gt;Verifie puis touche &lt;b&gt;Partager en image nette&lt;/b&gt; pour l envoyer dans le groupe.&lt;/span&gt;":"&lt;span&gt;Remplis la partie "+(D?"NUIT":"JOUR")+", touche &lt;b&gt;Generer la feuille&lt;/b&gt; puis &lt;b&gt;Passer la feuille&lt;/b&gt;.&lt;/span&gt;";
+  ghBanner(h);
+  if(both){ try{ genOil(); }catch(e){} }
+  else{
+    try{ var part=document.querySelector(D?".oil-part-n":".oil-part-d"), tb=document.querySelector(".topbar"), hh=tb?tb.getBoundingClientRect().height:0;
+      if(part) setTimeout(function(){ window.scrollTo({top:Math.max(0,part.getBoundingClientRect().top+window.pageYOffset-hh-10),behavior:"smooth"}); },350); }catch(e){}
+  }
+  toast("Feuille recue");
+}
+function ghBanner(html){
+  var v=gEl("v-oil"); if(!v) return;
+  var b=gEl("gh-banner");
+  if(!b){ b=document.createElement("div"); b.id="gh-banner"; b.className="wa-box"; b.style.cssText="background:rgba(34,201,122,0.08);border-color:rgba(34,201,122,0.35);font-size:13.5px;line-height:1.55;position:relative;padding-right:44px;";
+    var t=v.querySelector(".page-title"); if(t&amp;&amp;t.nextSibling) v.insertBefore(b,t.nextSibling); else v.insertBefore(b,v.firstChild); }
+  b.innerHTML=html+"&lt;button type='button' aria-label='Fermer' onclick='this.parentNode.remove()' style='position:absolute;top:6px;right:6px;width:40px;height:40px;background:none;border:none;color:var(--text3);font-size:18px;'&gt;&amp;#10005;&lt;/button&gt;";
+}
+function ghInit(){
+  ghCheckHash();
+  window.addEventListener("hashchange",function(){ ghCheckHash(); });
+}
+
 /* ===== INIT ===== */
 addPanne();
 addDaily();
@@ -8083,6 +8226,7 @@ try{ downLoad(); downWire(); }catch(e){}
 try{ lookApply(); }catch(e){}
 try{ teamDatalist(); }catch(e){}
 try{ qrsInit(); }catch(e){}
+try{ ghInit(); }catch(e){}
 // sauvegarde auto du brouillon a chaque saisie dans les vues Panne et Daily
 try{
   ["v-panne","v-daily","v-mds","v-oil"].forEach(function(vid){
