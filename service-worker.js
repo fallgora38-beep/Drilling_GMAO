@@ -1,6 +1,6 @@
-// Service Worker - GMAO Drilling (fichier unique) - v32 (VERSION 10.5)
+// Service Worker - GMAO Drilling (fichier unique) - v33 (VERSION 10.6)
 // Objectif : l app s ouvre et genere ses PDF sans aucun reseau.
-var CACHE_NAME = "gmao-solo-v32";
+var CACHE_NAME = "gmao-solo-v33";
 
 // Indispensables : sans eux l app ne s ouvre pas hors-ligne
 var CORE = [
@@ -21,7 +21,8 @@ var OPTIONAL = [
 self.addEventListener("install", function(event) {
   event.waitUntil(
     caches.open(CACHE_NAME).then(function(cache) {
-      return cache.addAll(CORE).then(function(){
+      // cache:"reload" : prend la vraie nouvelle version, pas une copie gardee par le navigateur
+      return cache.addAll(CORE.map(function(u){ return new Request(u,{cache:"reload"}); })).then(function(){
         return Promise.all(OPTIONAL.map(function(url){
           return cache.add(url).catch(function(){});
         }));

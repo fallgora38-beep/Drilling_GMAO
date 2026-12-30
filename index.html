@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GMAO DRILLING - FICHIER UNIQUE - VERSION 10.5 (sans code d acces, feuille huile passee jour/nuit, partie recue verrouillee + suivi downtime + huiles + correcteur anglais + QR + reglages + termes foreuse + liste equipe) -->
+<!-- GMAO DRILLING - FICHIER UNIQUE - VERSION 10.6 (feuille recue : huile seule + valeurs figees, sans code d acces, feuille huile passee jour/nuit, partie recue verrouillee + suivi downtime + huiles + correcteur anglais + QR + reglages + termes foreuse + liste equipe) -->
 <html lang="en" translate="no" class="notranslate" data-mode="light">
 <head>
 <meta charset="UTF-8">
@@ -118,6 +118,9 @@ input[type="time"],input[type="date"]{color-scheme:dark;}
 .rm{background:none;border:none;color:var(--red);font-size:20px;cursor:pointer;padding:8px 12px;min-width:44px;min-height:44px;margin:-6px -8px -6px 0;}
 .empty{text-align:center;padding:40px 20px;color:var(--text3);font-size:12px;}
 .empty .ei{font-size:38px;margin-bottom:10px;}
+body.gh-only .bottom-nav{display:none !important;}
+body.gh-only .tb-btn{display:none !important;}
+body.gh-only .main{padding-bottom:30px;}
 .bottom-nav{position:fixed;bottom:0;left:0;right:0;background:var(--surface);border-top:1px solid var(--border);height:72px;display:grid;grid-template-columns:repeat(6,1fr);z-index:200;}
 .miss{border-color:var(--red)!important;box-shadow:0 0 0 2px rgba(240,72,72,.28)!important;}
 .gen-err{background:rgba(240,72,72,.10);border:1px solid var(--red);border-radius:10px;padding:10px 12px;margin:0 0 10px;font-size:14px;line-height:1.45;color:var(--text);}
@@ -354,7 +357,7 @@ setTimeout(function(){ if(!window.__gmaoReady){ var e=document.getElementById("b
     <div class="card">
       <div class="card-head"><div class="card-title">Feuille du jour</div></div>
       <div class="card-body">
-        <div class="oil-hint">Recopie la feuille papier : la partie Jour et la partie Nuit. Si un shift n a pas mis d huile, laisse sa partie vide.<br><b>Une seule feuille pour Jour et Nuit :</b> le ST de jour remplit sa partie, touche Generer puis <b>Passer la feuille</b>. Le ST de nuit la recoit deja remplie, complete la partie Nuit et la passe au Leading Hand. La partie recue est verrouillee : personne ne peut modifier ce que l autre a ecrit.</div>
+        <div class="oil-hint">Recopie la feuille papier : la partie Jour et la partie Nuit. Si un shift n a pas mis d huile, laisse sa partie vide.<br><b>Une seule feuille pour Jour et Nuit :</b> le ST de jour remplit sa partie, touche Generer puis <b>Passer la feuille</b>. Le ST de nuit la recoit deja remplie, complete la partie Nuit et la passe au Leading Hand. Une partie passee est figee : personne ne peut plus la modifier (pour tout refaire : Vider la feuille).</div>
         <div class="field"><label>Date</label><input type="date" id="oil-date"></div>
       </div>
     </div>
@@ -5786,7 +5789,7 @@ function showApp(){
   var a=document.getElementById("app-wrap"); if(a) a.style.display="block";
   try{ ghApplyPending(); }catch(e){}
 }
-function initLock(){ try{ localStorage.removeItem("gmao_unlocked_v1"); }catch(e){} showApp(); }
+function initLock(){ try{ localStorage.removeItem("gmao_unlocked_v1"); }catch(e){} showApp(); try{ ghOnlyRestore(); }catch(e){} }
 
 var RIGS = ["Machine 1","Machine 2","Machine 3","Machine 4","Machine 5","Machine 6","Machine 7","Machine 8","Machine 9","Machine 10","Machine 11","Machine 12","Machine 13","Machine 14"];
 var OIL_RIGS = ["Machine 1","Machine 2","Machine 3","Machine 4","Machine 5","Machine 6","Machine 7","Machine 8","Machine 9","Machine 10","Machine 11","Machine 12","Machine 13","Machine 14","Machine 15"];
@@ -6059,6 +6062,7 @@ function tabMark(v){
   if(sb){ sb.textContent="\u25CF "+(TAB_NAMES[v]||String(v).toUpperCase()); sb.className="tb-sub tab-now"; }
 }
 function nav(v){
+  if(v!=="oil"&amp;&amp;document.body.classList.contains("gh-only")) v="oil"; // feuille recue : seul le rapport Huile est visible
   var views=document.querySelectorAll(".view");
   for(var i=0;i&lt;views.length;i++) views[i].classList.remove("active");
   document.getElementById("v-"+v).classList.add("active");
@@ -8094,8 +8098,11 @@ function ghOpen(){
   if(!obj.parts.D&amp;&amp;!obj.parts.N){ toast("Remplis la partie Jour ou la partie Nuit"); return; }
   var both=!!(obj.parts.D&amp;&amp;obj.parts.N);
   GH.info="Feuille Huile du "+fmtDate(obj.date)+(both?" - Jour + Nuit":(obj.parts.D?" - partie Jour remplie":" - partie Nuit remplie"));
-  // la feuille est aussi gardee sur ce telephone
+  // ce qui est passe est fige : on ne peut plus le modifier, ni ici ni chez l autre
+  for(var lp=0;lp&lt;OIL_PARTS.length;lp++){ var LP=OIL_PARTS[lp][0]; if(obj.parts[LP]) oilLockPart(LP,true); }
+  // la feuille est aussi gardee sur ce telephone (avec le verrou)
   try{ genOil(); }catch(e){}
+  try{ saveDraft(); }catch(e){}
   ghBuild(obj).then(function(r){ GH.link=r.link; GH.urls=r.qr; GH.idx=0; GH.both=both; ghRender(); },function(err){ toast("Erreur : "+(err&amp;&amp;err.message||err)); });
 }
 function ghMsg(){ return GH.info+(GH.both?". Touche le lien, verifie et envoie dans le groupe :":". Touche le lien pour completer ta partie :")+"\n"+GH.link; }
@@ -8163,7 +8170,18 @@ function ghApplyPending(){
     ghLoad(o);
   }).catch(function(){ toast("La feuille n a pas pu etre lue. Redemande le lien ou le QR code."); });
 }
+var GH_MODE="gmao_gh_mode";
+function ghOnlyOn(){
+  try{ sessionStorage.setItem(GH_MODE,"1"); }catch(e){}
+  document.body.classList.add("gh-only");
+}
+function ghOnly(){ return document.body.classList.contains("gh-only"); }
+function ghOnlyRestore(){
+  var on=false; try{ on=sessionStorage.getItem(GH_MODE)==="1"; }catch(e){}
+  if(on){ document.body.classList.add("gh-only"); nav("oil"); }
+}
 function ghLoad(o){
+  ghOnlyOn();
   nav("oil");
   var same=!!(o.sheet&amp;&amp;OIL_SHEET.id===o.sheet);
   if(!same&amp;&amp;!oilFormEmpty()){
@@ -8173,11 +8191,8 @@ function ghLoad(o){
   var kept=[];
   for(var q=0;q&lt;OIL_PARTS.length;q++){
     var P=OIL_PARTS[q][0], x=o.parts[P];
-    if(x){
-      // meme feuille et partie ecrite sur CE telephone : on garde la sienne
-      if(same&amp;&amp;!OIL_LOCK[P]&amp;&amp;oilPartHasData(P)){ kept.push(P); continue; }
-      oilFillPart(P,{meta:{st:x.st,op:x.op,sup:x.sup,comment:x.comment},rows:x.rows||[],locked:true});
-    } else if(!same) oilFillPart(P,null);
+    if(x) oilFillPart(P,{meta:{st:x.st,op:x.op,sup:x.sup,comment:x.comment},rows:x.rows||[],locked:true}); // partie recue : figee
+    else if(!same) oilFillPart(P,null);
   }
   OIL_SHEET={id:o.sheet||oilNewId(),date:o.date};
   try{ saveDraft(); }catch(e){}
@@ -8256,6 +8271,10 @@ if("serviceWorker" in navigator){
 
 /* =================== SERVICE WORKER (hors-ligne) =================== */
 if("serviceWorker" in navigator){
+  try{ (function(){ var had=!!navigator.serviceWorker.controller, t0=Date.now(), done=false;
+    navigator.serviceWorker.addEventListener("controllerchange",function(){
+      if(!had||done||Date.now()-t0&gt;20000) return; done=true;
+      try{ saveDraft(); }catch(e){} location.reload(); }); })(); }catch(e){}
   window.addEventListener("load",function(){ navigator.serviceWorker.register("./service-worker.js").catch(function(){}); });
   try{ navigator.serviceWorker.ready.then(function(){ setTimeout(function(){ try{ checkOffline(); }catch(e){} },2500); }); }catch(e){}
 }
