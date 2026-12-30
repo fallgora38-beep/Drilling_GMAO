@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GMAO DRILLING - FICHIER UNIQUE - VERSION 10.3 (feuille huile passee jour/nuit + suivi downtime + huiles + correcteur anglais + QR + reglages + termes foreuse + liste equipe) -->
+<!-- GMAO DRILLING - FICHIER UNIQUE - VERSION 10.5 (sans code d acces, feuille huile passee jour/nuit, partie recue verrouillee + suivi downtime + huiles + correcteur anglais + QR + reglages + termes foreuse + liste equipe) -->
 <html lang="en" translate="no" class="notranslate" data-mode="light">
 <head>
 <meta charset="UTF-8">
@@ -228,15 +228,6 @@ body[data-tab="info"] #v-info .page-title::before{content:"\1F4E4";}
 setTimeout(function(){ if(!window.__gmaoReady){ var e=document.getElementById("boot-fail"); if(e){ e.style.display="block"; } } },6000);
 </script>
 
-<div id="lockscreen">
-  <div class="lk-gear">&#128274;</div>
-  <h2>GMAO DRILLING</h2>
-  <p>Entre le code d acces</p>
-  <input id="lk-input" type="tel" inputmode="numeric" maxlength="10" placeholder="------" autocomplete="off">
-  <div id="lk-err"></div>
-  <button id="lk-btn" onclick="tryUnlock()">Deverrouiller</button>
-</div>
-
 <div id="app-wrap">
 
 <div class="topbar">
@@ -246,7 +237,7 @@ setTimeout(function(){ if(!window.__gmaoReady){ var e=document.getElementById("b
     <div class="tb-sub" id="sub">Drilling GMAO</div>
   </div>
   <button class="tb-btn" onclick="lookOpen()" title="Reglages" aria-label="Reglages">&#9881;&#65039;</button>
-  <button onclick="lockApp()" style="background:none;color:var(--amber);font-size:15px;font-weight:700;padding:8px 12px;min-height:44px;border:1px solid var(--border2);border-radius:10px;white-space:nowrap;flex:0 0 auto;" title="Verrouiller">&#128274;<span class="tb-lock-t"> Verrouiller</span></button>
+  
 </div>
 
 <div class="main">
@@ -363,7 +354,7 @@ setTimeout(function(){ if(!window.__gmaoReady){ var e=document.getElementById("b
     <div class="card">
       <div class="card-head"><div class="card-title">Feuille du jour</div></div>
       <div class="card-body">
-        <div class="oil-hint">Recopie la feuille papier : la partie Jour et la partie Nuit. Si un shift n a pas mis d huile, laisse sa partie vide.<br><b>Une seule feuille pour Jour et Nuit :</b> le ST de jour remplit sa partie, touche Generer puis <b>Passer la feuille</b>. Le ST de nuit la recoit deja remplie, complete la partie Nuit et la passe au Leading Hand.</div>
+        <div class="oil-hint">Recopie la feuille papier : la partie Jour et la partie Nuit. Si un shift n a pas mis d huile, laisse sa partie vide.<br><b>Une seule feuille pour Jour et Nuit :</b> le ST de jour remplit sa partie, touche Generer puis <b>Passer la feuille</b>. Le ST de nuit la recoit deja remplie, complete la partie Nuit et la passe au Leading Hand. La partie recue est verrouillee : personne ne peut modifier ce que l autre a ecrit.</div>
         <div class="field"><label>Date</label><input type="date" id="oil-date"></div>
       </div>
     </div>
@@ -5788,39 +5779,14 @@ function initDates(){
 
 /* ======== FIN DES DECLARATIONS EN TETE ======== */
 
-/* =================== VERROU GMAO =================== */
-var GMAO_HASH = 2069410706;
-var GMAO_KEY = "gmao_unlocked_v1";
-function gmaoHash(s){ var h=5381; for(var i=0;i&lt;s.length;i++){ h=((h*33)+s.charCodeAt(i))&gt;&gt;&gt;0; } return h; }
-function isUnlocked(){ try{ return localStorage.getItem(GMAO_KEY)==="1"; }catch(e){ return false; } }
+/* =================== OUVERTURE DE L APP (plus de code d acces depuis la version 10.5) =================== */
+function isUnlocked(){ return true; }
 function showApp(){
   var l=document.getElementById("lockscreen"); if(l) l.style.display="none";
   var a=document.getElementById("app-wrap"); if(a) a.style.display="block";
   try{ ghApplyPending(); }catch(e){}
 }
-function tryUnlock(){
-  var inp=document.getElementById("lk-input");
-  var err=document.getElementById("lk-err");
-  var val=(inp?inp.value:"").trim();
-  if(gmaoHash(val)===GMAO_HASH){
-    try{ localStorage.setItem(GMAO_KEY,"1"); }catch(e){}
-    if(err) err.textContent="";
-    showApp();
-  } else {
-    if(err) err.textContent="Code incorrect";
-    if(inp){ inp.value=""; inp.focus(); }
-  }
-}
-function lockApp(){
-  if(!confirm("Verrouiller l application ? Le code sera redemande.")) return;
-  try{ localStorage.removeItem(GMAO_KEY); }catch(e){}
-  location.reload();
-}
-function initLock(){
-  if(isUnlocked()){ showApp(); return; }
-  var inp=document.getElementById("lk-input");
-  if(inp){ inp.focus(); inp.addEventListener("keydown",function(e){ if(e.key==="Enter") tryUnlock(); }); }
-}
+function initLock(){ try{ localStorage.removeItem("gmao_unlocked_v1"); }catch(e){} showApp(); }
 
 var RIGS = ["Machine 1","Machine 2","Machine 3","Machine 4","Machine 5","Machine 6","Machine 7","Machine 8","Machine 9","Machine 10","Machine 11","Machine 12","Machine 13","Machine 14"];
 var OIL_RIGS = ["Machine 1","Machine 2","Machine 3","Machine 4","Machine 5","Machine 6","Machine 7","Machine 8","Machine 9","Machine 10","Machine 11","Machine 12","Machine 13","Machine 14","Machine 15"];
@@ -5927,7 +5893,7 @@ function collectDraft(){
     for(var op=0;op&lt;OIL_PARTS.length;op++){
       var OP=OIL_PARTS[op][0], owp=document.getElementById("oil-op-wrap-"+OP), olp=document.getElementById("oil-list-"+OP);
       var swp=document.getElementById("oil-sup-wrap-"+OP);
-      var pd={st:gv("oil-st-"+OP), op:owp?(owp.getAttribute("data-name")||""):"", sup:swp?(swp.getAttribute("data-name")||""):"", comment:gv("oil-comment-"+OP), rows:[]};
+      var pd={st:gv("oil-st-"+OP), op:owp?(owp.getAttribute("data-name")||""):"", sup:swp?(swp.getAttribute("data-name")||""):"", comment:gv("oil-comment-"+OP), rows:[], locked:!!OIL_LOCK[OP]};
       if(olp){ for(var oi=0;oi&lt;olp.children.length;oi++){
         var oc=olp.children[oi], rs=(oc.querySelector(".oil-rig")||{}).value||"", vs={}, ovals=oc.querySelectorAll(".oil-val");
         for(var ov=0;ov&lt;ovals.length;ov++){ if(ovals[ov].value) vs[ovals[ov].getAttribute("data-col")]=ovals[ov].value; }
@@ -5972,7 +5938,7 @@ function restoreOilDraft(){
   for(var p=0;p&lt;OIL_PARTS.length;p++){ var pp=parts[OIL_PARTS[p][0]]; if(pp&amp;&amp;pp.rows){ for(var r=0;r&lt;pp.rows.length;r++){ var rr=pp.rows[r]||{}; if(rr.rig) has=true; for(var k in (rr.vals||{})){ if(rr.vals[k]) has=true; } } } }
   if(!has) return false;
   if(o.date){ sv("oil-date",o.date); try{ AUTO_DATE["oil-date"]=null; RESTORED_DATES["oil-date"]=true; }catch(e){} }
-  for(var q=0;q&lt;OIL_PARTS.length;q++){ var P=OIL_PARTS[q][0], x=parts[P]; oilFillPart(P, x?{meta:{st:x.st,op:x.op,sup:x.sup,comment:x.comment},rows:x.rows||[]}:null); }
+  for(var q=0;q&lt;OIL_PARTS.length;q++){ var P=OIL_PARTS[q][0], x=parts[P]; oilFillPart(P, x?{meta:{st:x.st,op:x.op,sup:x.sup,comment:x.comment},rows:x.rows||[],locked:!!x.locked}:null); }
   OIL_SHEET=(o.sheet&amp;&amp;o.sheet.id)?{id:o.sheet.id,date:o.sheet.date||o.date||""}:{id:"",date:o.date||""};
   return true;
 }
@@ -7128,6 +7094,30 @@ var OIL_PARTS=[["D","Day"],["N","Night"]];
 var OIL_ST_DEF=["ST1","ST2"];
 var OIL_INIT=false;              // formulaire construit depuis le demarrage ?
 var OIL_SHEET={id:"",date:""};   // feuille en cours : regenerer la remplace, sans doublon
+var OIL_LOCK={D:false,N:false};  // partie recue d un autre telephone : verrouillee (on ne peut pas modifier ce que l autre a ecrit)
+function oilLockPart(P,on){
+  OIL_LOCK[P]=!!on;
+  var box=document.querySelector(P==="D"?".oil-part-d":".oil-part-n"); if(!box) return;
+  var ctl=box.querySelectorAll("select,input,textarea");
+  for(var i=0;i&lt;ctl.length;i++){ ctl[i].disabled=!!on; ctl[i].style.opacity=on?"0.85":""; }
+  var bt=box.querySelectorAll(".rm,.oil-add");
+  for(var j=0;j&lt;bt.length;j++) bt[j].style.display=on?"none":"";
+  var bd=box.querySelector(".oil-lock-badge");
+  if(on){
+    if(!bd){ bd=document.createElement("div"); bd.className="oil-lock-badge";
+      bd.style.cssText="background:rgba(240,168,50,0.12);border:1px solid rgba(240,168,50,0.45);border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:13.5px;line-height:1.5;";
+      var cb=box.querySelector(".card-body"); if(cb) cb.insertBefore(bd,cb.firstChild); }
+    var ow=gEl("oil-op-wrap-"+P), who=[gv("oil-st-"+P),(ow&amp;&amp;ow.getAttribute("data-name"))||""].filter(function(x){return x;}).join(" - ");
+    bd.innerHTML="&amp;#128274; &lt;b&gt;Partie recue&lt;/b&gt;"+(who?" : remplie par "+escP(who):"")+".&lt;br&gt;&lt;span&gt;Elle ne peut pas etre modifiee sur ce telephone.&lt;/span&gt;";
+  } else if(bd) bd.remove();
+  var de=gEl("oil-date"); if(de) de.disabled=!!(OIL_LOCK.D||OIL_LOCK.N);
+}
+function oilPartHasData(P){
+  var list=gEl("oil-list-"+P); if(!list) return false;
+  var els=list.querySelectorAll(".oil-rig,.oil-val");
+  for(var i=0;i&lt;els.length;i++){ if(String(els[i].value||"").trim()) return true; }
+  return false;
+}
 function oilNewId(){ return "S"+Date.now().toString(36)+Math.floor(Math.random()*46656).toString(36); }
 function oilStFill(P){
   var os=gEl("oil-st-"+P); if(!os) return;
@@ -7173,6 +7163,7 @@ function oilAddRow(P,row){
 // remplit une partie (Jour ou Nuit) : e = {meta:{st,op,sup,comment},rows} ou null (partie vide)
 function oilFillPart(P,e){
   var list=gEl("oil-list-"+P); if(!list) return;
+  oilLockPart(P,false);
   list.innerHTML="";
   var rows=(e&amp;&amp;e.rows)||[];
   for(var i=0;i&lt;rows.length;i++) oilAddRow(P,rows[i]);
@@ -7183,6 +7174,7 @@ function oilFillPart(P,e){
   oilPickerSet("oil-op-wrap-"+P,e?mt.op:(PREFS["oilop"+P]||""));
   oilPickerSet("oil-sup-wrap-"+P,e?mt.sup:(PREFS["oilsup"+P]||""));
   sv("oil-comment-"+P,(mt.comment&amp;&amp;mt.comment!=="-")?mt.comment:"");
+  if(e&amp;&amp;(e.locked||mt.locked)) oilLockPart(P,true);
 }
 function oilFormEmpty(){
   for(var p=0;p&lt;OIL_PARTS.length;p++){
@@ -7281,7 +7273,7 @@ function genOil(){
     var rigs=[]; for(var q=0;q&lt;rows.length;q++) rigs.push(rows[q].rig);
     if(!dupWarn(findDups(rigs),"la partie "+(P==="D"?"Jour":"Nuit"))) return;
     var ow=gEl("oil-op-wrap-"+P), sw=gEl("oil-sup-wrap-"+P), sup=(sw&amp;&amp;sw.getAttribute("data-name"))||"-";
-    halves.push({part:P,shift:S,rows:rows,meta:{st:gv("oil-st-"+P)||"-",date:date,shift:S,op:(ow&amp;&amp;ow.getAttribute("data-name"))||"-",sup:sup,comment:gv("oil-comment-"+P)||"-"}});
+    halves.push({part:P,shift:S,rows:rows,meta:{st:gv("oil-st-"+P)||"-",date:date,shift:S,op:(ow&amp;&amp;ow.getAttribute("data-name"))||"-",sup:sup,comment:gv("oil-comment-"+P)||"-",locked:!!OIL_LOCK[P]}});
   }
   if(!halves.length){ toast("Remplis la partie Jour ou la partie Nuit"); return; }
   if(!OIL_SHEET.id||OIL_SHEET.date!==date) OIL_SHEET={id:oilNewId(),date:date};
@@ -8173,25 +8165,33 @@ function ghApplyPending(){
 }
 function ghLoad(o){
   nav("oil");
-  if(!oilFormEmpty()&amp;&amp;OIL_SHEET.id!==o.sheet){
+  var same=!!(o.sheet&amp;&amp;OIL_SHEET.id===o.sheet);
+  if(!same&amp;&amp;!oilFormEmpty()){
     if(!confirm("Une autre feuille Huile est en cours sur ce telephone. La remplacer par la feuille recue ("+fmtDate(o.date)+") ?")) return;
   }
   sv("oil-date",o.date); try{ AUTO_DATE["oil-date"]=null; RESTORED_DATES["oil-date"]=true; }catch(e){}
+  var kept=[];
   for(var q=0;q&lt;OIL_PARTS.length;q++){
     var P=OIL_PARTS[q][0], x=o.parts[P];
-    oilFillPart(P, x?{meta:{st:x.st,op:x.op,sup:x.sup,comment:x.comment},rows:x.rows||[]}:null);
+    if(x){
+      // meme feuille et partie ecrite sur CE telephone : on garde la sienne
+      if(same&amp;&amp;!OIL_LOCK[P]&amp;&amp;oilPartHasData(P)){ kept.push(P); continue; }
+      oilFillPart(P,{meta:{st:x.st,op:x.op,sup:x.sup,comment:x.comment},rows:x.rows||[],locked:true});
+    } else if(!same) oilFillPart(P,null);
   }
   OIL_SHEET={id:o.sheet||oilNewId(),date:o.date};
   try{ saveDraft(); }catch(e){}
-  var D=o.parts.D, N=o.parts.N, both=!!(D&amp;&amp;N);
+  var D=o.parts.D, N=o.parts.N;
+  var mine=null; for(var r=0;r&lt;OIL_PARTS.length;r++){ if(!OIL_LOCK[OIL_PARTS[r][0]]){ mine=OIL_PARTS[r][0]; break; } }
   var h="&lt;b&gt;&amp;#128229; Feuille du "+escP(fmtDate(o.date))+" recue&lt;/b&gt;&lt;br&gt;";
-  if(D) h+="Jour : "+escP(ghWho(D))+"&lt;br&gt;";
-  if(N) h+="Nuit : "+escP(ghWho(N))+"&lt;br&gt;";
-  h+=both?"&lt;span&gt;Verifie puis touche &lt;b&gt;Partager en image nette&lt;/b&gt; pour l envoyer dans le groupe.&lt;/span&gt;":"&lt;span&gt;Remplis la partie "+(D?"NUIT":"JOUR")+", touche &lt;b&gt;Generer la feuille&lt;/b&gt; puis &lt;b&gt;Passer la feuille&lt;/b&gt;.&lt;/span&gt;";
+  if(D) h+="&amp;#128274; Jour : "+escP(ghWho(D))+"&lt;br&gt;";
+  if(N) h+="&amp;#128274; Nuit : "+escP(ghWho(N))+"&lt;br&gt;";
+  if(!mine) h+="&lt;span&gt;Verifie puis touche &lt;b&gt;Partager en image nette&lt;/b&gt; pour l envoyer dans le groupe.&lt;/span&gt;";
+  else h+="&lt;span&gt;Les parties recues ne peuvent pas etre modifiees. Remplis la partie "+(mine==="D"?"JOUR":"NUIT")+", touche &lt;b&gt;Generer la feuille&lt;/b&gt; puis &lt;b&gt;Passer la feuille&lt;/b&gt;.&lt;/span&gt;";
   ghBanner(h);
-  if(both){ try{ genOil(); }catch(e){} }
+  if(!mine){ try{ genOil(); }catch(e){} }
   else{
-    try{ var part=document.querySelector(D?".oil-part-n":".oil-part-d"), tb=document.querySelector(".topbar"), hh=tb?tb.getBoundingClientRect().height:0;
+    try{ var part=document.querySelector(mine==="N"?".oil-part-n":".oil-part-d"), tb=document.querySelector(".topbar"), hh=tb?tb.getBoundingClientRect().height:0;
       if(part) setTimeout(function(){ window.scrollTo({top:Math.max(0,part.getBoundingClientRect().top+window.pageYOffset-hh-10),behavior:"smooth"}); },350); }catch(e){}
   }
   toast("Feuille recue");
